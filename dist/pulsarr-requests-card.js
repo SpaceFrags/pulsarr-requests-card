@@ -40,13 +40,21 @@ class PulsarrRequestsCard extends HTMLElement {
       disable_hover_animation: config.disable_hover_animation === true
     };
     this._entityId = config.entity;
+    this._lastState = undefined; // Force a redraw after a config change
     this.render(); // Initial render
   }
 
   // Set the Home Assistant object and update the card
   set hass(hass) {
     this._hass = hass;
-    this.render(); // Re-render when HA state changes
+    // hass is set on every state change in HA; only redraw when our sensor changes,
+    // otherwise the buttons can be replaced in the middle of a click.
+    const stateObj = hass.states[this._entityId];
+    if (stateObj && stateObj === this._lastState) {
+      return;
+    }
+    this._lastState = stateObj;
+    this.render();
   }
 
   // Render the card content
@@ -222,9 +230,13 @@ class PulsarrRequestsCard extends HTMLElement {
       pendingRequests.forEach(request => {
         // Data access is simplified to match the flat structure provided in the user's YAML sample.
         const requestTitle = request.title || 'Unknown Title';
-        const posterPath = request.poster_path ? 
-                           `https://image.tmdb.org/t/p/w185${request.poster_path}` : 
-                           `https://placehold.co/80x120/cccccc/333333?text=No+Image`; // Placeholder
+        // poster_path is either a TMDB path (/abc.jpg) or a full URL
+        let posterPath = 'https://placehold.co/80x120/cccccc/333333?text=No+Image'; // Placeholder
+        if (request.poster_path) {
+          posterPath = request.poster_path.startsWith('http')
+            ? request.poster_path
+            : `https://image.tmdb.org/t/p/w185${request.poster_path}`;
+        }
 
         const requestedBy = request.requested_by || 'Unknown User';
         const mediaType = request.media_type || 'Unknown Type';
